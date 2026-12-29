@@ -1,0 +1,9 @@
+/* Tailwind v4: المتغيرات داخل @theme تولد bg-surface و text-muted ... */
+@import "tailwindcss";
+@theme {
+  --color-bg:#fbfaf7; --color-surface:#fff; --color-border:#e6e2d9; --color-border-input:#85807a;
+  --color-text:#1c1b19; --color-muted:#5f5a52; --color-accent:#1f6f4a; --color-on-accent:#fff;
+  --color-danger:#b3362b; --color-protein:#8a3b5c; --color-carbs:#8a5a00; --color-fat:#2d5f8a;
+  --font-sans:'IBM Plex Sans Arabic',system-ui,sans-serif;
+  --radius-sm:8px; --radius-md:12px; --radius-lg:20px;
+}

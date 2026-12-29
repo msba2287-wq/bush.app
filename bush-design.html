@@ -1,0 +1,35 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>بوش Bush — نظام التصميم</title>
+<meta name="claude:search" content="Design preview for Bush (بوش), a bilingual calorie tracker. Shows the daily diary screen with calorie ring, macro bars, meal cards and buttons, in Arabic and English with light and dark colors.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap">
+<style>
+:root{--bg:#fbfaf7;--s:#fff;--b:#e6e2d9;--t:#1c1b19;--m:#5f5a52;--a:#1f6f4a;--oa:#fff;--p:#8a3b5c;--c:#8a5a00;--f:#2d5f8a;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#151513;--s:#201f1c;--b:#38352f;--t:#f2efe8;--m:#b3ada2;--a:#6fce9f;--oa:#0d2418;--p:#e694b4;--c:#e5b55c;--f:#8cc0ee;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#151513;--s:#201f1c;--b:#38352f;--t:#f2efe8;--m:#b3ada2;--a:#6fce9f;--oa:#0d2418;--p:#e694b4;--c:#e5b55c;--f:#8cc0ee;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font-family:'IBM Plex Sans Arabic',system-ui,sans-serif}
+main{max-width:400px;margin:auto;padding:16px;display:grid;gap:16px}
+header{display:flex;justify-content:space-between;align-items:center}h1{margin:0;font-size:28px;color:var(--a)}
+.card{background:var(--s);border:1px solid var(--b);border-radius:20px;padding:16px}
+.ring{width:180px;height:180px;margin:auto;border-radius:50%;background:conic-gradient(var(--a) 62%,var(--b) 0);display:grid;place-items:center}
+.ring div{width:148px;height:148px;border-radius:50%;background:var(--s);display:grid;place-content:center;text-align:center}
+.ring b{font-size:40px;line-height:44px}small{color:var(--m)}
+.row{display:flex;justify-content:space-between;gap:8px}.bar{height:8px;border-radius:9px;background:var(--b);margin:4px 0 12px}.bar i{display:block;height:100%;border-radius:9px}
+button{font:600 16px inherit;font-family:inherit;min-height:48px;border-radius:12px;border:1px solid var(--a);background:var(--a);color:var(--oa);padding:0 16px;cursor:pointer}
+button.alt{background:transparent;color:var(--a)}button:focus-visible{outline:2px solid var(--t);outline-offset:2px}
+.lang{min-height:36px}
+</style></head><body><main>
+<header><h1 data-en="Bush">بوش</h1><button class="alt lang" id="l">English</button></header>
+<section class="card"><div class="ring"><div><b>760</b><small data-en="kcal left of 2000">سعرة متبقية من 2000</small></div></div></section>
+<section class="card" id="macros"></section>
+<section class="card row"><span data-en="Foul and baladi bread">فول وعيش بلدي<br></span><small data-en="420 kcal">420 سعرة</small></section>
+<section class="card row"><span data-en="Koshari">كشري</span><small data-en="820 kcal">820 سعرة</small></section>
+<button data-en="Photograph a meal">صوّر وجبتك</button><button class="alt" data-en="Add manually">إضافة يدوية</button>
+<small data-en="Sample figures for design only.">الأرقام للتوضيح فقط.</small>
+</main><script>
+const M=[['بروتين','Protein',78,130,'--p'],['كارب','Carbs',150,240,'--c'],['دهون','Fat',40,58,'--f']];
+let en=false;
+function macros(){document.getElementById('macros').innerHTML=M.map(m=>`<div class="row"><span>${m[en?1:0]}</span><small>${m[2]} / ${m[3]} ${en?'g':'جم'}</small></div><div class="bar"><i style="width:${m[2]/m[3]*100}%;background:var(${m[4]})"></i></div>`).join('')}
+const els=[...document.querySelectorAll('[data-en]')];els.forEach(e=>e.dataset.ar=e.textContent);
+document.getElementById('l').onclick=e=>{en=!en;document.documentElement.dir=en?'ltr':'rtl';document.documentElement.lang=en?'en':'ar';els.forEach(x=>x.textContent=x.dataset[en?'en':'ar']);e.target.textContent=en?'العربية':'English';macros()};
+macros();
+</script></body></html>
