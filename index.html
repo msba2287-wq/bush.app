@@ -32,4 +32,355 @@ function macros(){document.getElementById('macros').innerHTML=M.map(m=>`<div cla
 const els=[...document.querySelectorAll('[data-en]')];els.forEach(e=>e.dataset.ar=e.textContent);
 document.getElementById('l').onclick=e=>{en=!en;document.documentElement.dir=en?'ltr':'rtl';document.documentElement.lang=en?'en':'ar';els.forEach(x=>x.textContent=x.dataset[en?'en':'ar']);e.target.textContent=en?'العربية':'English';macros()};
 macros();
-</script></body></html>
+</script></body /**
+ * Sovereign Meal & Macro Tracker Controller
+ * Handles meal modal triggers, validation, persistence, totals, and progress bars.
+ */
+class MealTracker {
+  constructor(options = {}) {
+    this.storageKey = options.storageKey || 'sovereign_meal_tracker_v1';
+    this.targets = {
+      calories: options.targets?.calories ?? 2400,
+      protein: options.targets?.protein ?? 160,
+      carbs: options.targets?.carbs ?? 250,
+      fats: options.targets?.fats ?? 70,
+    };
+
+    this.selectors = {
+      addButtons: options.addButtons || '[data-add-meal]',
+      mealList: options.mealList || '[data-meal-list]',
+      totalCalories: options.totalCalories || '[data-total-calories]',
+      totalProtein: options.totalProtein || '[data-total-protein]',
+      totalCarbs: options.totalCarbs || '[data-total-carbs]',
+      totalFats: options.totalFats || '[data-total-fats]',
+      calorieBar: options.calorieBar || '[data-bar="calories"]',
+      proteinBar: options.proteinBar || '[data-bar="protein"]',
+      carbsBar: options.carbsBar || '[data-bar="carbs"]',
+      fatsBar: options.fatsBar || '[data-bar="fats"]',
+      calorieLabel: options.calorieLabel || '[data-label="calories"]',
+      proteinLabel: options.proteinLabel || '[data-label="protein"]',
+      carbsLabel: options.carbsLabel || '[data-label="carbs"]',
+      fatsLabel: options.fatsLabel || '[data-label="fats"]',
+      resetButton: options.resetButton || '[data-reset-day]',
+    };
+
+    this.activeCategory = 'Breakfast';
+    this.lastFocusedElement = null;
+    this.state = this.loadState();
+
+    this.buildModal();
+    this.bindEvents();
+    this.render();
+  }
+
+  getTodayKey() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  loadState() {
+    const today = this.getTodayKey();
+    try {
+      const raw = localStorage.getItem(this.storageKey);
+      if (!raw) return { date: today, meals: [] };
+      const parsed = JSON.parse(raw);
+      if (parsed.date !== today) return { date: today, meals: [] };
+      return {
+        date: today,
+        meals: Array.isArray(parsed.meals) ? parsed.meals : [],
+      };
+    } catch {
+      return { date: today, meals: [] };
+    }
+  }
+
+  saveState() {
+    localStorage.setItem(this.storageKey, JSON.stringify(this.state));
+  }
+
+  buildModal() {
+    if (document.getElementById('meal-modal-backdrop')) return;
+
+    const backdrop = document.createElement('div');
+    backdrop.id = 'meal-modal-backdrop';
+    backdrop.className = 'mt-backdrop';
+    backdrop.hidden = true;
+    backdrop.innerHTML = `
+      <div class="mt-modal" role="dialog" aria-modal="true" aria-labelledby="mt-modal-title">
+        <div class="mt-modal-header">
+          <h3 id="mt-modal-title">إضافة وجبة</h3>
+          <button type="button" class="mt-close" data-mt-close aria-label="إغلاق">×</button>
+        </div>
+        <form id="mt-meal-form" novalidate>
+          <div class="mt-field">
+            <label for="mt-category">القسم</label>
+            <select id="mt-category" name="category">
+              <option value="Breakfast">فطور</option>
+              <option value="Lunch">غداء</option>
+              <option value="Dinner">عشاء</option>
+              <option value="Snack">سناك</option>
+            </select>
+          </div>
+          <div class="mt-field">
+            <label for="mt-name">اسم الوجبة *</label>
+            <input id="mt-name" name="name" type="text" required maxlength="80" placeholder="مثال: تونة صن شاين + بيض" />
+          </div>
+          <div class="mt-grid">
+            <div class="mt-field">
+              <label for="mt-calories">السعرات (kcal) *</label>
+              <input id="mt-calories" name="calories" type="number" required min="1" max="10000" step="1" placeholder="450" />
+            </div>
+            <div class="mt-field">
+              <label for="mt-protein">بروتين (g)</label>
+              <input id="mt-protein" name="protein" type="number" min="0" max="1000" step="0.5" placeholder="0" />
+            </div>
+            <div class="mt-field">
+              <label for="mt-carbs">كارب (g)</label>
+              <input id="mt-carbs" name="carbs" type="number" min="0" max="1000" step="0.5" placeholder="0" />
+            </div>
+            <div class="mt-field">
+              <label for="mt-fats">دهون (g)</label>
+              <input id="mt-fats" name="fats" type="number" min="0" max="1000" step="0.5" placeholder="0" />
+            </div>
+          </div>
+          <p class="mt-error" data-mt-error hidden></p>
+          <div class="mt-actions">
+            <button type="button" class="mt-btn-secondary" data-mt-close>إلغاء</button>
+            <button type="submit" class="mt-btn-primary">حفظ الوجبة</button>
+          </div>
+        </form>
+      </div>
+    `;
+    document.body.appendChild(backdrop);
+  }
+
+  bindEvents() {
+    // Delegate clicks on meal add buttons & delete buttons
+    document.addEventListener('click', (e) => {
+      const addBtn = e.target.closest(this.selectors.addButtons);
+      if (addBtn) {
+        e.preventDefault();
+        const category = addBtn.dataset.category || addBtn.dataset.addMeal || 'Meal';
+        this.openModal(category, addBtn);
+        return;
+      }
+
+      const deleteBtn = e.target.closest('[data-delete-meal]');
+      if (deleteBtn) {
+        this.removeMeal(deleteBtn.dataset.deleteMeal);
+        return;
+      }
+
+      const resetBtn = e.target.closest(this.selectors.resetButton);
+      if (resetBtn) {
+        this.state = { date: this.getTodayKey(), meals: [] };
+        this.saveState();
+        this.render();
+        return;
+      }
+
+      const backdrop = document.getElementById('meal-modal-backdrop');
+      if (e.target.closest('[data-mt-close]') || e.target === backdrop) {
+        this.closeModal();
+      }
+    });
+
+    // Escape closes modal
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') this.closeModal();
+    });
+
+    // Form submission
+    const form = document.getElementById('mt-meal-form');
+    form?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      this.handleSubmit(new FormData(form));
+    });
+  }
+
+  openModal(category = 'Meal', triggerEl = null) {
+    this.lastFocusedElement = triggerEl || document.activeElement;
+    this.activeCategory = category;
+
+    const backdrop = document.getElementById('meal-modal-backdrop');
+    const form = document.getElementById('mt-meal-form');
+    const categorySelect = document.getElementById('mt-category');
+    const errorEl = backdrop.querySelector('[data-mt-error]');
+
+    form.reset();
+    errorEl.hidden = true;
+    errorEl.textContent = '';
+
+    if (categorySelect && [...categorySelect.options].some((o) => o.value === category)) {
+      categorySelect.value = category;
+    }
+
+    backdrop.hidden = false;
+    document.getElementById('mt-name')?.focus();
+  }
+
+  closeModal() {
+    const backdrop = document.getElementById('meal-modal-backdrop');
+    if (!backdrop || backdrop.hidden) return;
+    backdrop.hidden = true;
+    this.lastFocusedElement?.focus?.();
+  }
+
+  handleSubmit(formData) {
+    const name = String(formData.get('name') || '').trim();
+    const category = String(formData.get('category') || this.activeCategory).trim();
+    const calories = Number(formData.get('calories'));
+    const protein = Number(formData.get('protein') || 0);
+    const carbs = Number(formData.get('carbs') || 0);
+    const fats = Number(formData.get('fats') || 0);
+
+    const errorEl = document.querySelector('[data-mt-error]');
+
+    if (!name) {
+      this.showError(errorEl, 'اكتب اسم الوجبة أولاً.');
+      return;
+    }
+    if (!Number.isFinite(calories) || calories <= 0) {
+      this.showError(errorEl, 'أدخل سعرات صحيحة أكبر من صفر.');
+      return;
+    }
+    if ([protein, carbs, fats].some((v) => !Number.isFinite(v) || v < 0)) {
+      this.showError(errorEl, 'قيم الماكروز يجب أن تكون أرقاماً غير سالبة.');
+      return;
+    }
+
+    const meal = {
+      id: `meal_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      name,
+      category,
+      calories: Math.round(calories),
+      protein: Number(protein.toFixed(1)),
+      carbs: Number(carbs.toFixed(1)),
+      fats: Number(fats.toFixed(1)),
+      createdAt: new Date().toISOString(),
+    };
+
+    this.state.meals.push(meal);
+    this.saveState();
+    this.closeModal();
+    this.render();
+
+    document.dispatchEvent(new CustomEvent('meal:added', { detail: meal }));
+  }
+
+  removeMeal(id) {
+    this.state.meals = this.state.meals.filter((m) => m.id !== id);
+    this.saveState();
+    this.render();
+  }
+
+  showError(el, message) {
+    if (!el) return;
+    el.textContent = message;
+    el.hidden = false;
+  }
+
+  computeTotals() {
+    return this.state.meals.reduce(
+      (acc, m) => {
+        acc.calories += m.calories || 0;
+        acc.protein += m.protein || 0;
+        acc.carbs += m.carbs || 0;
+        acc.fats += m.fats || 0;
+        return acc;
+      },
+      { calories: 0, protein: 0, carbs: 0, fats: 0 }
+    );
+  }
+
+  updateBar(key, current, target) {
+    const pct = target > 0 ? Math.min(100, (current / target) * 100) : 0;
+    const isOver = current > target;
+
+    const bar = document.querySelector(`[data-bar="${key}"]`);
+    if (bar) {
+      bar.style.width = `${pct.toFixed(1)}%`;
+      bar.setAttribute('aria-valuenow', String(Math.round(current)));
+      bar.setAttribute('aria-valuemax', String(target));
+      bar.classList.toggle('is-over', isOver);
+    }
+
+    const label = document.querySelector(`[data-label="${key}"]`);
+    if (label) {
+      label.textContent = `${Math.round(current)} / ${target}`;
+    }
+  }
+
+  setText(selector, value) {
+    const el = document.querySelector(selector);
+    if (el) el.textContent = String(value);
+  }
+
+  renderMealsList() {
+    const list = document.querySelector(this.selectors.mealList);
+    if (!list) return;
+
+    if (this.state.meals.length === 0) {
+      list.innerHTML = `<li class="mt-empty">لا توجد وجبات مسجلة اليوم.</li>`;
+      return;
+    }
+
+    list.innerHTML = this.state.meals
+      .map(
+        (m) => `
+          <li class="mt-item">
+            <div>
+              <strong>${this.escapeHtml(m.name)}</strong>
+              <small>${this.escapeHtml(m.category)} • P: ${m.protein}g | C: ${m.carbs}g | F: ${m.fats}g</small>
+            </div>
+            <div class="mt-item-right">
+              <span>${m.calories} kcal</span>
+              <button type="button" data-delete-meal="${m.id}" aria-label="حذف الوجبة">×</button>
+            </div>
+          </li>
+        `
+      )
+      .join('');
+  }
+
+  render() {
+    const totals = this.computeTotals();
+
+    this.setText(this.selectors.totalCalories, Math.round(totals.calories));
+    this.setText(this.selectors.totalProtein, totals.protein.toFixed(1));
+    this.setText(this.selectors.totalCarbs, totals.carbs.toFixed(1));
+    this.setText(this.selectors.totalFats, totals.fats.toFixed(1));
+
+    this.updateBar('calories', totals.calories, this.targets.calories);
+    this.updateBar('protein', totals.protein, this.targets.protein);
+    this.updateBar('carbs', totals.carbs, this.targets.carbs);
+    this.updateBar('fats', totals.fats, this.targets.fats);
+
+    this.renderMealsList();
+  }
+
+  escapeHtml(str) {
+    return str
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#039;');
+  }
+}
+
+// Auto-initialize if DOM is ready
+document.addEventListener('DOMContentLoaded', () => {
+  window.mealTracker = new MealTracker({
+    targets: {
+      calories: 2400,
+      protein: 160,
+      carbs: 250,
+      fats: 70,
+    },
+  });
+});
+></html>
